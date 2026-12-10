@@ -10025,6 +10025,30 @@ static bool host_pause_event(const SDL_Event& ev) {
     return psx_host_input_sink_dispatch(&ev) != 0;
 }
 
+/* Focus loss pauses the guest instead of leaving the frame loop to starve the
+ * audio ring. With vsync gating presents, a covered window stopped producing
+ * audio while the sink kept draining: repeated multi-second silent gaps
+ * (measured 2026-12-10). Reuses the host pause the debug server already drives.
+ * The resume event must be handled in BOTH pumps: once paused, host_pause_loop
+ * owns SDL_PollEvent and would otherwise swallow the focus-gained event. */
+static bool s_focus_paused = false;
+
+static bool event_is_focus_lost(const SDL_Event &ev) {
+#if defined(PSX_SDL3)
+    return ev.type == SDL_EVENT_WINDOW_FOCUS_LOST;
+#else
+    return ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST;
+#endif
+}
+
+static bool event_is_focus_gained(const SDL_Event &ev) {
+#if defined(PSX_SDL3)
+    return ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+#else
+    return ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED;
+#endif
+}
+
 static void host_pause_loop(void) {
     psx_local_mouse_begin(sdl_window, false);
     psx_local_mouse_reset();
@@ -10037,6 +10061,16 @@ static void host_pause_loop(void) {
         SDL_Event ev;
         while (!g_headless && SDL_PollEvent(&ev)) {
             (void)psx_local_mouse_event(ev);
+            /* Focus resume must be seen here: this pump owns events while the
+             * guest is paused, so drain_host_events never gets the chance. */
+            if (event_is_focus_gained(ev)) {
+                if (s_focus_paused) {
+                    s_focus_paused = false;
+                    psx_host_pause_pop();
+                }
+                continue;
+            }
+            if (event_is_focus_lost(ev)) continue;
             if (host_pause_event(ev)) continue;
             if (ev.type == SDL_QUIT) {
                 psx_crash_trace_set_exit_origin("sdl_window_close");
@@ -10337,29 +10371,6 @@ static void toggle_live_pad_mode(int s) {
     else
         host_osd_push(sio_get_pad_analog(s) ? "Digital mode requested" :
                                                "Analog mode requested", 1500);
-}
-
-/* Focus loss pauses the guest instead of leaving the frame loop to starve the
- * audio ring. With vsync gating presents, a covered window stopped producing
- * audio while the sink kept draining: repeated multi-second silent gaps
- * (measured 2026-12-10). This reuses the host pause the debug server already
- * uses, so the guest is held at a vblank present and resumes cleanly. */
-static bool s_focus_paused = false;
-
-static bool event_is_focus_lost(const SDL_Event &ev) {
-#if defined(PSX_SDL3)
-    return ev.type == SDL_EVENT_WINDOW_FOCUS_LOST;
-#else
-    return ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST;
-#endif
-}
-
-static bool event_is_focus_gained(const SDL_Event &ev) {
-#if defined(PSX_SDL3)
-    return ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
-#else
-    return ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED;
-#endif
 }
 
 static bool drain_host_events() {
