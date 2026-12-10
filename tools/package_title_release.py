@@ -86,7 +86,9 @@ AOT_MODES = ('cache', 'static', 'audited-cache', 'none')
 OPENBIOS_SIZE = 524288
 CREATE_NO_WINDOW = 0x08000000
 PUBLIC_FORBIDDEN_MODS = frozenset((
-    'psx.enhancement.cd-speed', 'psx.enhancement.fast-loading'))
+    'psx.enhancement.cd-speed', 'psx.enhancement.fast-loading',
+    # Asset-replacement packs: not distributable in a public release.
+    'psx.enhancement.hd-textures'))
 
 # Flags the packager owns. A title's [build].cmake_args may not set them.
 OWNED_CMAKE = ('CMAKE_BUILD_TYPE', 'PSX_BUILD_MODE', 'PSX_EXECUTION_PROFILE',
