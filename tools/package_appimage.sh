@@ -107,6 +107,18 @@ export NO_STRIP=1
 "$LINUXDEPLOY" --appimage-extract-and-run --appdir "$APPDIR" \
   --executable "$APPDIR/usr/bin/$EXE_NAME" --desktop-file "$APPDIR/$DESKTOP_ID.desktop" \
   --icon-file "$APPDIR/$DESKTOP_ID.png"
+# linuxdeploy copies the host's libraries into usr/lib and points RPATH at
+# them. On this distro the copied set crashes in its own ELF initialisers
+# (SIGSEGV inside _dl_init at a fixed offset in libcrypto.so.3, then
+# libXau.so.6) while the same executable runs fine against the system copies.
+# The binary only needs stock desktop libraries, so ship none of them unless a
+# caller explicitly asks for the bundled set.
+if [[ "${PSX_APPIMAGE_BUNDLE_LIBS:-0}" == 1 ]]; then
+  echo "keeping linuxdeploy-bundled libraries (PSX_APPIMAGE_BUNDLE_LIBS=1)"
+elif [[ -d "$APPDIR/usr/lib" ]]; then
+  find "$APPDIR/usr/lib" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+  echo "dropped linuxdeploy-bundled libraries; the AppImage uses system desktop libraries"
+fi
 if [[ "$PRUNE_LIBS" == 1 ]]; then
   KEEP="$(mktemp "${TMPDIR:-/tmp}/psx-appimage-keep.XXXXXXXX")"
   env -u LD_LIBRARY_PATH ldd "$APPDIR/usr/bin/$EXE_NAME" |
