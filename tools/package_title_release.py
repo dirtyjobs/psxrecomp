@@ -926,7 +926,11 @@ def configure_and_build(ctx):
         'PSX_DEBUG_TOOLS': 'ON' if ctx.config.preserve_diagnostic_rings else 'OFF',
         'PSX_NATIVE_KERNEL': 'OFF',
         'PSX_RELEASE_CHANNEL': ctx.channel,
-        'PSXRECOMP_BIOS_STEMS': 'OpenBIOS;SCPH1001',
+        # Titles built without a retail dump ship OpenBIOS only. Override the
+        # backend list with PSX_PACKAGE_BIOS_STEMS (e.g. "OpenBIOS") so public
+        # packaging does not demand a developer SCPH1001 image.
+        'PSXRECOMP_BIOS_STEMS': os.environ.get('PSX_PACKAGE_BIOS_STEMS',
+                                               'OpenBIOS;SCPH1001'),
         'PSX_GAME_VERSION': ctx.version,
         'PSX_SOURCE_COMMIT': ctx.prov['source_commit'],
         # The framework running this script is the framework that gets built.
